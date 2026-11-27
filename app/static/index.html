@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPI Ledger</title>
+<style>
+  body { font: 15px system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  input, select { font: inherit; width: 100%; box-sizing: border-box; }
+  .scroll { overflow-x: auto; }
+  #message { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>UPI Ledger</h1>
+<p><input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple></p>
+<p id="message" role="alert"></p>
+
+<h2>Spending <input type="month" id="month" style="width:auto"></h2>
+<p id="total"></p>
+<table id="summary"></table>
+
+<h2>Needs review</h2>
+<div class="scroll"><table id="review"></table></div>
+
+<h2>Failed jobs</h2>
+<table id="dead"></table>
+
+<h2>All transactions</h2>
+<div class="scroll"><table id="all"></table></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const rupees = paise => paise == null ? "" : "₹" + (paise / 100).toLocaleString("en-IN");
+const rendered = {};
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "invalid input");
+  return body;
+}
+
+function el(tag, content, props = {}) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...[content].flat().map(c => c ?? ""));
+  return node;
+}
+
+function table(id, head, data, toCells) {
+  const key = JSON.stringify(data);
+  // skip unchanged tables and never overwrite a field being edited
+  if (rendered[id] === key || $(id).contains(document.activeElement)) return;
+  rendered[id] = key;
+  const rows = data.map(item => el("tr", toCells(item).map(c => el("td", c))));
+  $(id).replaceChildren(el("tr", head.map(h => el("th", h))), ...rows);
+}
+
+async function act(task) {
+  try {
+    await task();
+    $("message").textContent = "";
+  } catch (error) {
+    $("message").textContent = error.message;
+  }
+  document.activeElement.blur();
+  await refresh();
+}
+
+function button(label, task) {
+  return el("button", label, { onclick: () => act(task) });
+}
+
+function reviewCells(t, categories) {
+  const amount = el("input", [], { type: "number", step: "0.01", value: t.amount_paise ? t.amount_paise / 100 : "" });
+  const merchant = el("input", [], { value: t.merchant ?? "" });
+  const paidAt = el("input", [], { type: "datetime-local", value: t.paid_at ?? "" });
+  const category = el("select", categories.map(c => el("option", c)));
+  category.value = t.category;
+  const save = status => () => api(`/transactions/${t.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      status,
+      amount_paise: amount.value ? Math.round(amount.value * 100) : null,
+      merchant: merchant.value || null,
+      paid_at: paidAt.value || null,
+      category: category.value === t.category ? null : category.value,
+    }),
+  });
+  return [
+    el("a", "image", { href: `/uploads/${t.upload_id}/image`, target: "_blank" }),
+    amount, merchant, paidAt, category, t.reasons.join(", "),
+    [button("Approve", save("ok")), button("Reject", save("rejected"))],
+  ];
+}
+
+async function refresh() {
+  const [summary, transactions, dead, categories] = await Promise.all([
+    api(`/summary?month=${$("month").value}`), api("/transactions"),
+    api("/jobs?status=dead"), api("/categories"),
+  ]);
+  $("total").textContent = `Total ${rupees(summary.total_paise)}, ${summary.pending_review} awaiting review`;
+  table("summary", ["Category", "Amount"], Object.entries(summary.by_category), ([c, v]) => [c, rupees(v)]);
+  table("review", ["Receipt", "Amount", "Merchant", "Paid at", "Category", "Why", ""],
+    transactions.filter(t => t.status === "review"), t => reviewCells(t, categories));
+  table("dead", ["File", "Error", ""], dead,
+    j => [j.filename, j.error, button("Retry", () => api(`/jobs/${j.id}/retry`, { method: "POST" }))]);
+  table("all", ["Paid at", "Merchant", "Amount", "Type", "Category", "Status"], transactions,
+    t => [t.paid_at, t.merchant, rupees(t.amount_paise), t.direction, t.category, t.status]);
+}
+
+$("files").onchange = event => act(async () => {
+  for (const file of event.target.files) {
+    const form = new FormData();
+    form.append("file", file);
+    await api("/uploads", { method: "POST", body: form });
+  }
+  event.target.value = "";
+});
+
+const today = new Date();
+$("month").value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+$("month").onchange = () => act(async () => {});
+refresh();
+setInterval(() => refresh().catch(() => $("message").textContent = "server unreachable"), 3000);
+</script>
+</body>
+</html>

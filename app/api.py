@@ -59,6 +59,11 @@ def _image_suffix(data: bytes) -> str:
         raise HTTPException(415, "not a PNG, JPEG or WEBP image") from exc
 
 
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
 @app.post("/uploads", status_code=202)
 def create_upload(file: UploadFile, conn=Depends(get_conn)):
     data = file.file.read(config.MAX_UPLOAD_BYTES + 1)
