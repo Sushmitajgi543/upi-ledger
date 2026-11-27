@@ -5,41 +5,143 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UPI Ledger</title>
 <style>
-  body { font: 15px system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
-  input, select { font: inherit; width: 100%; box-sizing: border-box; }
-  .scroll { overflow-x: auto; }
-  #message { color: #b00020; }
+  :root {
+    --bg: #f5f6fa; --card: #fff; --text: #171a2b; --muted: #656b83; --line: #e4e6ef;
+    --accent: #4f46e5; --accent-soft: #eeedfd; --good: #0f7a4f; --good-soft: #e3f5ec;
+    --warn: #96590a; --warn-soft: #fdf0d9; --bad: #b4232f; --bad-soft: #fce8ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1117; --card: #181b25; --text: #e8eaf2; --muted: #9aa0b8; --line: #2a2e3d;
+      --accent: #8b83ff; --accent-soft: #25234a; --good: #4fd199; --good-soft: #12352a;
+      --warn: #f0b45a; --warn-soft: #3a2c12; --bad: #ff8590; --bad-soft: #3d1b21;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: auto; padding: 24px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 24px; margin: 0; }
+  h2 { font-size: 16px; margin: 32px 0 12px; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  input, select, button { font: inherit; color: inherit; }
+  input, select {
+    width: 100%; padding: 8px 10px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  header input { width: auto; }
+  button {
+    padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--card); font-weight: 600; }
+  :focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .drop {
+    display: block; margin-top: 20px; padding: 28px; text-align: center; cursor: pointer;
+    border: 2px dashed var(--line); border-radius: 12px; background: var(--card);
+  }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .drop strong { display: block; }
+  #message { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 20px; }
+  .stats b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 110px; align-items: center; gap: 12px; padding: 5px 0; }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .track { height: 10px; border-radius: 5px; background: var(--accent-soft); overflow: hidden; }
+  .fill { height: 100%; border-radius: 5px; background: var(--accent); }
+  .review { display: grid; grid-template-columns: 96px 1fr; gap: 16px; margin-bottom: 12px; }
+  .review img { width: 96px; height: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .fields label { font-size: 12px; color: var(--muted); }
+  .fields input, .fields select { color: var(--text); font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .row .push { margin-left: auto; }
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px;
+    background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+  }
+  .badge.ok { background: var(--good-soft); color: var(--good); }
+  .badge.review-needed { background: var(--warn-soft); color: var(--warn); }
+  .badge.rejected, .badge.duplicate { background: var(--bad-soft); color: var(--bad); }
+  .table { overflow-x: auto; padding: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .credit { color: var(--good); }
+  @media (max-width: 560px) {
+    .review { grid-template-columns: 1fr; }
+    .bar { grid-template-columns: 90px 1fr 90px; gap: 8px; }
+    th, td { padding: 8px; font-size: 13px; overflow-wrap: anywhere; }
+    #all :is(th, td):nth-child(3), #all :is(th, td):nth-child(4) { display: none; }
+  }
 </style>
 </head>
 <body>
-<h1>UPI Ledger</h1>
-<p><input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple></p>
-<p id="message" role="alert"></p>
+<main>
+  <header>
+    <div>
+      <h1>UPI Ledger</h1>
+      <p class="muted">Payment screenshots in, one clean expense ledger out.</p>
+    </div>
+    <input type="month" id="month" aria-label="Month">
+  </header>
 
-<h2>Spending <input type="month" id="month" style="width:auto"></h2>
-<p id="total"></p>
-<table id="summary"></table>
+  <label class="drop" id="drop">
+    <input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple>
+    <strong>Drop screenshots here or click to choose</strong>
+    <span class="muted">PNG, JPEG or WEBP, up to 5 MB each</span>
+  </label>
+  <p id="message" role="alert" hidden></p>
 
-<h2>Needs review</h2>
-<div class="scroll"><table id="review"></table></div>
+  <section class="stats">
+    <div class="card"><span class="muted">Spent this month</span><b id="total">–</b></div>
+    <div class="card"><span class="muted">Awaiting review</span><b id="pending">–</b></div>
+    <div class="card"><span class="muted">Processing</span><b id="processing">–</b></div>
+  </section>
 
-<h2>Failed jobs</h2>
-<table id="dead"></table>
+  <h2>Spending by category</h2>
+  <div class="card" id="summary"></div>
 
-<h2>All transactions</h2>
-<div class="scroll"><table id="all"></table></div>
+  <section id="reviewSection" hidden>
+    <h2>Needs review</h2>
+    <div id="review"></div>
+  </section>
+
+  <section id="deadSection" hidden>
+    <h2>Failed uploads</h2>
+    <div class="card table" id="dead"></div>
+  </section>
+
+  <h2>Transactions</h2>
+  <div class="card table" id="all"></div>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
-const rupees = paise => paise == null ? "" : "₹" + (paise / 100).toLocaleString("en-IN");
+const rupees = paise => paise == null ? "–" : "₹" + (paise / 100).toLocaleString("en-IN");
+const when = iso => iso
+  ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "–";
+const REASONS = {
+  missing_amount: "Amount not found", missing_merchant: "Payee not found",
+  missing_utr: "UTR not found", missing_date: "Date not found", missing_time: "Time not found",
+  future_date: "Date is in the future", ambiguous_amount: "More than one amount",
+  large_amount: "Large amount", payment_not_confirmed: "Payment not confirmed",
+  low_ocr_confidence: "Image hard to read", amount_from_llm: "Amount guessed by model",
+  llm_unavailable: "Model offline", possible_duplicate: "Possible duplicate",
+};
 const rendered = {};
+const cards = new Map();
 
 async function api(url, options) {
   const response = await fetch(url, options);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "invalid input");
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Invalid input");
   return body;
 }
 
@@ -49,32 +151,58 @@ function el(tag, content, props = {}) {
   return node;
 }
 
-function table(id, head, data, toCells) {
-  const key = JSON.stringify(data);
-  // skip unchanged tables and never overwrite a field being edited
-  if (rendered[id] === key || $(id).contains(document.activeElement)) return;
-  rendered[id] = key;
-  const rows = data.map(item => el("tr", toCells(item).map(c => el("td", c))));
-  $(id).replaceChildren(el("tr", head.map(h => el("th", h))), ...rows);
+const badge = (text, kind = "") => el("span", text, { className: `badge ${kind}` });
+
+function showError(text) {
+  $("message").textContent = text;
+  $("message").hidden = !text;
 }
 
 async function act(task) {
   try {
     await task();
-    $("message").textContent = "";
+    showError("");
   } catch (error) {
-    $("message").textContent = error.message;
+    showError(error.message);
   }
   document.activeElement.blur();
   await refresh();
 }
 
-function button(label, task) {
-  return el("button", label, { onclick: () => act(task) });
+function button(label, task, className = "") {
+  return el("button", label, { className, onclick: () => act(task) });
 }
 
-function reviewCells(t, categories) {
-  const amount = el("input", [], { type: "number", step: "0.01", value: t.amount_paise ? t.amount_paise / 100 : "" });
+function changed(id, data) {
+  const key = JSON.stringify(data);
+  if (rendered[id] === key) return false;
+  rendered[id] = key;
+  return true;
+}
+
+function table(id, head, data, toCells, empty) {
+  if (!changed(id, data)) return;
+  if (!data.length) return $(id).replaceChildren(el("p", empty, { className: "muted", style: "padding:16px" }));
+  const header = el("tr", head.map(h => el("th", h, { className: h === "Amount" ? "num" : "" })));
+  const rows = data.map(item => el("tr", toCells(item)));
+  $(id).replaceChildren(el("table", [header, ...rows]));
+}
+
+function bars(totals) {
+  if (!changed("summary", totals)) return;
+  const entries = Object.entries(totals);
+  const max = Math.max(...entries.map(([, v]) => v));
+  $("summary").replaceChildren(...entries.length
+    ? entries.map(([name, value]) => el("div", [
+        el("span", name),
+        el("div", el("div", [], { className: "fill", style: `width:${(value / max) * 100}%` }), { className: "track" }),
+        el("span", rupees(value)),
+      ], { className: "bar" }))
+    : [el("p", "No approved spending in this month.", { className: "muted" })]);
+}
+
+function reviewCard(t, categories) {
+  const amount = el("input", [], { type: "number", step: "0.01", min: "0", value: t.amount_paise ? t.amount_paise / 100 : "" });
   const merchant = el("input", [], { value: t.merchant ?? "" });
   const paidAt = el("input", [], { type: "datetime-local", value: t.paid_at ?? "" });
   const category = el("select", categories.map(c => el("option", c)));
@@ -90,42 +218,98 @@ function reviewCells(t, categories) {
       category: category.value === t.category ? null : category.value,
     }),
   });
-  return [
-    el("a", "image", { href: `/uploads/${t.upload_id}/image`, target: "_blank" }),
-    amount, merchant, paidAt, category, t.reasons.join(", "),
-    [button("Approve", save("ok")), button("Reject", save("rejected"))],
-  ];
+  const image = `/uploads/${t.upload_id}/image`;
+  const fields = [["Amount (₹)", amount], ["Payee", merchant], ["Paid at", paidAt], ["Category", category]];
+  const approve = button("Approve", save("ok"), "primary");
+  approve.classList.add("push");
+  return el("article", [
+    el("a", el("img", [], { src: image, alt: "Receipt" }), { href: image, target: "_blank" }),
+    el("div", [
+      el("div", fields.map(([name, input]) => el("label", [name, input])), { className: "fields" }),
+      el("div", [
+        ...t.reasons.map(r => badge(REASONS[r] ?? r, "review-needed")),
+        approve, button("Reject", save("rejected")),
+      ], { className: "row" }),
+    ]),
+  ], { className: "card review" });
+}
+
+// cards are kept per transaction so polling never wipes a half-typed correction
+function reviewList(items, categories) {
+  for (const [id, card] of cards) {
+    if (!items.some(t => t.id === id)) {
+      card.remove();
+      cards.delete(id);
+    }
+  }
+  for (const t of items) {
+    if (cards.has(t.id)) continue;
+    cards.set(t.id, reviewCard(t, categories));
+    $("review").append(cards.get(t.id));
+  }
+  $("reviewSection").hidden = !items.length;
 }
 
 async function refresh() {
-  const [summary, transactions, dead, categories] = await Promise.all([
+  const [summary, transactions, dead, categories, health] = await Promise.all([
     api(`/summary?month=${$("month").value}`), api("/transactions"),
-    api("/jobs?status=dead"), api("/categories"),
+    api("/jobs?status=dead"), api("/categories"), api("/health"),
   ]);
-  $("total").textContent = `Total ${rupees(summary.total_paise)}, ${summary.pending_review} awaiting review`;
-  table("summary", ["Category", "Amount"], Object.entries(summary.by_category), ([c, v]) => [c, rupees(v)]);
-  table("review", ["Receipt", "Amount", "Merchant", "Paid at", "Category", "Why", ""],
-    transactions.filter(t => t.status === "review"), t => reviewCells(t, categories));
-  table("dead", ["File", "Error", ""], dead,
-    j => [j.filename, j.error, button("Retry", () => api(`/jobs/${j.id}/retry`, { method: "POST" }))]);
-  table("all", ["Paid at", "Merchant", "Amount", "Type", "Category", "Status"], transactions,
-    t => [t.paid_at, t.merchant, rupees(t.amount_paise), t.direction, t.category, t.status]);
+  $("total").textContent = rupees(summary.total_paise);
+  $("pending").textContent = summary.pending_review;
+  $("processing").textContent = (health.jobs.queued ?? 0) + (health.jobs.running ?? 0);
+  bars(summary.by_category);
+  reviewList(transactions.filter(t => t.status === "review"), categories);
+
+  $("deadSection").hidden = !dead.length;
+  table("dead", ["File", "Error", ""], dead, j => [
+    el("td", j.filename), el("td", j.error),
+    el("td", button("Retry", () => api(`/jobs/${j.id}/retry`, { method: "POST" }))),
+  ]);
+  table("all", ["Paid at", "Payee", "Category", "Status", "Amount"], transactions, t => [
+    el("td", when(t.paid_at)),
+    el("td", t.merchant ?? "–"),
+    el("td", badge(t.category)),
+    el("td", badge(t.status, t.status === "review" ? "review-needed" : t.status)),
+    el("td", (t.direction === "credit" ? "+" : "") + rupees(t.amount_paise),
+      { className: t.direction === "credit" ? "num credit" : "num" }),
+  ], "No transactions yet. Upload a screenshot to begin.");
 }
 
-$("files").onchange = event => act(async () => {
-  for (const file of event.target.files) {
+async function upload(files) {
+  const failed = [];
+  for (const file of files) {
     const form = new FormData();
     form.append("file", file);
-    await api("/uploads", { method: "POST", body: form });
+    await api("/uploads", { method: "POST", body: form })
+      .catch(error => failed.push(`${file.name}: ${error.message}`));
   }
+  if (failed.length) throw new Error(failed.join("; "));
+}
+
+$("files").onchange = event => {
+  const files = [...event.target.files];
   event.target.value = "";
-});
+  act(() => upload(files));
+};
+for (const type of ["dragover", "dragleave", "drop"]) {
+  $("drop").addEventListener(type, event => {
+    event.preventDefault();
+    $("drop").classList.toggle("over", type === "dragover");
+    if (type === "drop") act(() => upload(event.dataTransfer.files));
+  });
+}
 
 const today = new Date();
 $("month").value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
 $("month").onchange = () => act(async () => {});
-refresh();
-setInterval(() => refresh().catch(() => $("message").textContent = "server unreachable"), 3000);
+
+const poll = () => refresh().then(
+  () => { if ($("message").textContent === "Server unreachable") showError(""); },
+  () => showError("Server unreachable"),
+);
+poll();
+setInterval(poll, 3000);
 </script>
 </body>
 </html>
