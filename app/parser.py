@@ -13,11 +13,12 @@ class Fields:
     direction: str = "debit"
     payment_status: str = "unknown"
     ambiguous_amount: bool = False
+    missing_time: bool = False
 
 
 NUMBER = r"(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)"
-# the OCR model has no rupee glyph and reads it as "?", "¥" or nothing
-AMOUNT_LINE = re.compile(rf"^(?:₹|\?|¥|￥|rs\.?|inr)?\s*{NUMBER}$", re.I)
+# the OCR model has no rupee glyph: it reads it as "?", "R", a CJK character or nothing
+AMOUNT_LINE = re.compile(rf"^(?:rs\.?|inr|r|[?₹¥￥一-鿿])?\s*{NUMBER}$", re.I)
 VPA = re.compile(r"(?<![\w.\-])([\w.\-]{2,}@[a-z]{2,})(?![\w.])", re.I)
 UTR_LABELLED = re.compile(
     r"(?:utr|upi\s*(?:ref|transaction)[a-z .]*?(?:id|no)?)\D{0,6}(\d{12})(?!\d)", re.I
@@ -27,9 +28,11 @@ DATE_TEXT = re.compile(
     r"(?<!\d)(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,]*(\d{4})",
     re.I,
 )
-DATE_NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})(?!\d)")
+DATE_NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})")
 TIME = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})\s*([ap])\.?m", re.I)
-PARTY = re.compile(r"^(?:paid\s*to|sent\s*to|received\s*from|to|from)\b\s*:?\s*(.*)$", re.I)
+PARTY = re.compile(
+    r"^(?:paid\s*to|sent\s*to|received\s*from|to\b|from\b)\s*:?\s*(.*)$", re.I
+)
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 
@@ -57,7 +60,8 @@ def _date(text: str) -> str | None:
         else:
             return None
         hour = minute = 0
-        if t := TIME.search(text):
+        # OCR can fuse date and time, so look right after the date first
+        if t := TIME.search(text[m.end():]) or TIME.search(text):
             hour = int(t[1]) % 12 + (12 if t[3].lower() == "p" else 0)
             minute = int(t[2])
         return datetime(year, month, day, hour, minute).isoformat(timespec="minutes")
@@ -103,4 +107,5 @@ def parse(lines: list[str]) -> Fields:
         direction="credit" if credit else "debit",
         payment_status=_payment_status(text),
         ambiguous_amount=ambiguous,
+        missing_time=not TIME.search(DATE_NUMERIC.sub(" ", text)),
     )

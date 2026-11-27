@@ -46,3 +46,14 @@ def test_boxes_on_same_row_are_joined():
         return ([[x, y], [x + 50, y], [x + 50, y + 20], [x, y + 20]], text, 0.9)
 
     assert group_rows([box(200, 12, "431287650912"), box(0, 10, "UTR")]) == ["UTR 431287650912"]
+
+
+def test_fused_ocr_text():
+    fields = parse(["PaidtoAmazonPay", "天100", "06/11/202603:13PM"])
+    assert (fields.merchant, fields.amount_paise) == ("AmazonPay", 10000)
+    assert (fields.paid_at, fields.missing_time) == ("2026-11-06T15:13", False)
+    assert parse(["R55,433"]).amount_paise == 5543300
+
+
+def test_missing_time_is_flagged():
+    assert parse(["03/11/2026"]).missing_time

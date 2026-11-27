@@ -16,6 +16,7 @@ def validate(
         "missing_merchant": not fields.merchant,
         "missing_utr": not fields.utr,
         "missing_date": not fields.paid_at,
+        "missing_time": bool(fields.paid_at) and fields.missing_time,
         "future_date": bool(fields.paid_at)
         and datetime.fromisoformat(fields.paid_at) > now + timedelta(days=1),
         "ambiguous_amount": fields.ambiguous_amount,
