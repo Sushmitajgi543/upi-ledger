@@ -35,7 +35,8 @@ def categorize(conn, merchant: str | None, vpa: str | None) -> tuple[str, str]:
     if row:
         return row[0], "memory"
 
-    haystack = f"{merchant or ''} {vpa or ''}".lower()
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", merchant or "")
+    haystack = f"{spaced} {vpa or ''}".lower()
     squashed = re.sub(r"\s", "", haystack)
     for category, words in KEYWORDS.items():
         for word in words:

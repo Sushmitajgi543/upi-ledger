@@ -3,6 +3,7 @@ import json
 import pytest
 
 from app import llm, ocr, pipeline, queue
+from app.categorize import categorize
 from tests.test_parser import RECEIPT
 
 
@@ -56,3 +57,7 @@ def test_stale_worker_writes_nothing(conn, upload, monkeypatch):
     with pytest.raises(pipeline.StaleLease):
         pipeline.process(conn, stale)
     assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0
+
+
+def test_fused_merchant_name_matches_rules(conn):
+    assert categorize(conn, "ChaiPoint", None) == ("Food", "rules")
