@@ -34,6 +34,12 @@ pytest
 python -m eval.run
 ```
 
+## Deploy on Render
+
+- Build: `pip install -r requirements.txt && pip uninstall -y opencv-python && pip install opencv-python-headless`
+- Start: `bash start.sh`
+- Environment: `APP_PASSWORD` (required); `DATA_DIR` set to a persistent disk path to keep data.
+
 ## Decisions
 
 | Choice | Why | Alternative | Switch when |
@@ -67,6 +73,6 @@ These receipts are synthetic and the parser was fixed against them, so this is a
 
 - The OCR model cannot read the rupee sign. If it reads it as a digit, the amount is wrong and may be accepted.
 - English receipts only; not yet measured on real app screenshots.
-- No authentication, so it must stay on localhost.
+- One shared password (`APP_PASSWORD`) and no user accounts.
 - One SQLite writer at a time.
 - Without a UTR, duplicates are only flagged.

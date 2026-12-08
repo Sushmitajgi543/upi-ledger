@@ -9,6 +9,10 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "60"))
 
+APP_PASSWORD = os.getenv("APP_PASSWORD", "")
+HOSTED_NAME = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver", *filter(None, [HOSTED_NAME])]
+
 MAX_ATTEMPTS = 3
 LEASE_SECONDS = 180
 RETRY_BASE_SECONDS = 5

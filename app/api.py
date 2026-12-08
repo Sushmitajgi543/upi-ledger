@@ -1,6 +1,8 @@
+import base64
 import hashlib
 import io
 import json
+import secrets
 import sqlite3
 import time
 from contextlib import asynccontextmanager
@@ -9,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -23,13 +25,30 @@ FORMATS = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}
 
 @asynccontextmanager
 async def lifespan(_):
+    if config.HOSTED_NAME and not config.APP_PASSWORD:
+        raise RuntimeError("set APP_PASSWORD before hosting")
     db.init()
     yield
 
 
 app = FastAPI(title="UPI Ledger", lifespan=lifespan)
-# no auth: local use only, and the host check blocks DNS rebinding
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+# the host check blocks DNS rebinding when running locally without a password
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
+
+
+@app.middleware("http")
+async def require_password(request, call_next):
+    if config.APP_PASSWORD:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        try:
+            password = base64.b64decode(token).partition(b":")[2]
+        except ValueError:
+            password = b""
+        if scheme.lower() != "basic" or not secrets.compare_digest(
+            password, config.APP_PASSWORD.encode()
+        ):
+            return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
+    return await call_next(request)
 
 
 def get_conn():

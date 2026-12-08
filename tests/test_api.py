@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import llm, ocr, worker
+from app import config, llm, ocr, worker
 from app.api import app
 from tests.test_parser import RECEIPT
 
@@ -68,3 +68,10 @@ def test_approving_a_duplicate_conflicts(client, conn, monkeypatch):
 
 def test_unknown_host_is_refused(client):
     assert client.get("/health", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_password_protects_every_route(client, monkeypatch):
+    monkeypatch.setattr(config, "APP_PASSWORD", "s3cret")
+    assert client.get("/transactions").status_code == 401
+    assert client.get("/transactions", auth=("me", "wrong")).status_code == 401
+    assert client.get("/transactions", auth=("me", "s3cret")).status_code == 200
